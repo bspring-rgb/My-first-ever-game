@@ -45,6 +45,53 @@
   td, th { padding: 4px 1px; border-bottom: 1px solid #343e6b; }
   .quit { position: absolute; right: 8px; top: 62px; padding: 6px 10px; font-size: 14px; }
   @keyframes pop { from { transform: scale(.85); opacity: 0; } }
+
+  /* Moonlight Sluggers premium menu finish */
+  body { background: radial-gradient(ellipse at 50% 28%, #233e76 0%, #101b42 48%, #050817 100%); }
+  #wrap { filter: drop-shadow(0 22px 36px rgba(0,0,0,.38)); }
+  .menu {
+    top: 286px;
+    background: linear-gradient(150deg, rgba(13,28,62,.94), rgba(5,12,31,.94));
+    border: 1px solid rgba(255,220,145,.38);
+    box-shadow: 0 18px 40px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.13), inset 0 -3px rgba(0,0,0,.18);
+    backdrop-filter: blur(8px);
+  }
+  .menu button {
+    position: relative;
+    overflow: hidden;
+    border-color: rgba(255,255,255,.2);
+    text-shadow: 0 1px 1px rgba(0,0,0,.22);
+  }
+  .menu button::after {
+    content: "";
+    position: absolute;
+    inset: 1px 1px auto;
+    height: 42%;
+    border-radius: 11px 11px 50% 50%;
+    background: linear-gradient(180deg, rgba(255,255,255,.18), transparent);
+    pointer-events: none;
+  }
+  .menu button:first-child {
+    font-size: 24px;
+    letter-spacing: 1.8px;
+    box-shadow: 0 5px 0 #995b19, 0 9px 22px rgba(255,176,56,.2);
+  }
+  .menu button:hover { transform: translateY(-2px); filter: brightness(1.12) saturate(1.08); }
+  .profile {
+    border-color: rgba(255,209,102,.38);
+    background: linear-gradient(110deg, rgba(7,15,38,.96), rgba(26,48,91,.94));
+    box-shadow: 0 10px 26px rgba(0,0,0,.34), inset 0 1px rgba(255,255,255,.12);
+  }
+  .panel {
+    background: linear-gradient(155deg, rgba(25,43,85,.985), rgba(5,11,30,.985));
+    border-color: rgba(255,209,102,.38);
+  }
+  button:focus-visible { outline-color: #ffe6a8; }
+  @media (max-width: 520px) {
+    .menu { left: 14px; right: 14px; gap: 7px; padding: 11px; }
+    .menu button { font-size: 14px; }
+  }
+
 </style>
 </head>
 <body>
