@@ -143,6 +143,7 @@ function hostReceive(m) {
     else ball();
   }
   if (m.k === 'throw' && !game.top && state === 'live') throwTo(m.base);
+  if (m.k === 'run' && game.top && state === 'live') runTo(m.base);
 }
 
 function guestReceive(m) {

@@ -1,7 +1,7 @@
 // game.js - pitching, batting, fielding, running and the rules
-const ZONE = { x: 195, y: 500, w: 90, h: 110 };
-const MOUND = { x: 252, y: 290 };
-const POS_SPOT = { P: [-3, 60], C: [0, -6], '1B': [58, 82], '2B': [30, 122], SS: [-30, 122], '3B': [-58, 82], LF: [-135, 222], CF: [0, 270], RF: [135, 222] };
+// the strike zone on the screen, as seen from behind the catcher (matches the batting camera)
+const ZONE = { x: 206, y: 350, w: 68, h: 80 };
+const POS_SPOT = { P: [0, 60], C: [0, -2.2], '1B': [58, 82], '2B': [30, 122], SS: [-30, 122], '3B': [-58, 82], LF: [-135, 222], CF: [0, 270], RF: [135, 222] };
 const PITCHES = {
   Fastball: { time: 800, bend: 0, arc: 0 },
   Curveball: { time: 1100, bend: 25, arc: -70 },
@@ -11,12 +11,15 @@ const PITCHES = {
 const SWINGS = { contact: { timing: 150, reach: 46, boost: -0.04 }, power: { timing: 110, reach: 32, boost: 0.12 } };
 const LEVELS = { Easy: 1.35, Normal: 1, Hard: 0.75 };
 const BASE_NAMES = ['', 'first', 'second', 'third', 'home'];
+const BASE_FIELDER = { 1: '1B', 2: '2B', 3: '3B', 4: 'C' };   // who catches a throw to each base
 
 let game = null, state = 'menu', timer = 0, message = '', pitch = null, play = null;
-let chosen = 'Fastball', swingType = 'contact', target = null, meter = 0, aim = { x: 240, y: 555 }, swingTime = 0;
+let chosen = 'Fastball', swingType = 'contact', target = null, meter = 0, aim = { x: 240, y: 390 }, swingTime = 0, pendingHit = null;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const inZone = p => p.x >= ZONE.x && p.x <= ZONE.x + ZONE.w && p.y >= ZONE.y && p.y <= ZONE.y + ZONE.h;
+const humanBats = () => game.online || !game.top;     // is a person running the bases?
+const cpuFields = () => !game.online && !game.top;
 const batTeam = () => game.top ? 1 : 0;               // 0 = you, 1 = opponent
 const roster = t => t === 0 ? HOME_ROSTER : AWAY_ROSTER;
 const batter = () => roster(batTeam()).hitters[game.order[batTeam()] % 9];
@@ -38,7 +41,7 @@ function say(words, ms = 1000, then = 'next') { message = words; state = 'messag
 function tell(k, more) { if (game && game.online) send(Object.assign({ k, game }, more)); }
 
 function startPlay() {
-  cam = BAT_CAM; pitch = null; play = null; target = null;
+  pitch = null; play = null; target = null;
   if (game.top) state = 'choose';
   else { state = 'ready'; timer = 1100; }
   showControls();
@@ -50,7 +53,9 @@ function throwPitch(type, x, y) {
   const p = currentPitcher(), base = PITCHES[type];
   const speed = type === 'Changeup' ? 1 : 1.18 - p.velo / 400;
   const move = 0.5 + p.brk / 140;
-  pitch = { type, x, y, t: 0, swung: false, time: base.time * speed, bend: base.bend * move, arc: base.arc * move };
+  const time = base.time * speed;
+  pitch = { type, x, y, t: 0, swung: false, time, bend: base.bend * move, arc: base.arc * move,
+    mph: Math.max(50, Math.min(104, Math.round(98 - (time - 700) * 0.055))) };
   state = 'pitch';
   showControls();
   tell('pitch', { pitch });
@@ -63,13 +68,21 @@ function cpuPitch() {
   throwPitch(type, x, y);
 }
 
-function ballPosition() {
-  const t = Math.min(pitch.t, 1.15), late = pitch.type === 'Slider' ? t * t : t;
+// where the ball is in the field (feet): x sideways, y height, z away from home plate
+function pitchWorld(p, t) {
+  const tt = Math.min(t, 1.15), late = p.type === 'Slider' ? tt * tt : tt;
+  const tx = (p.x - 240) / SCALE, ty = CAMS.bat.h - (p.y - CAMS.bat.hor) / SCALE;
+  const sx = 0.4, sy = 5.6, sz = 56;
   return {
-    x: MOUND.x + (pitch.x - MOUND.x) * t + Math.sin(Math.PI * Math.min(late, 1)) * pitch.bend,
-    y: MOUND.y + (pitch.y - MOUND.y) * t + Math.sin(Math.PI * Math.min(t, 1)) * pitch.arc,
-    r: 4 + 9 * t,
+    x: sx + (tx - sx) * tt + Math.sin(Math.PI * Math.min(late, 1)) * p.bend / SCALE * 2,
+    y: sy + (ty - sy) * tt - Math.sin(Math.PI * Math.min(tt, 1)) * p.arc / SCALE * 1.5,
+    z: sz * (1 - tt),
   };
+}
+// the same spot on the batting-camera screen (this is what your swing is compared with)
+function ballPosition() {
+  const w = pitchWorld(pitch, pitch.t), p = projectIn(CAMS.bat, w.x, w.z, w.y);
+  return { x: p.x, y: p.y, r: Math.max(3, 0.22 * p.s) };
 }
 
 const meterError = () => Math.sin(meter) * (85 - currentPitcher().ctl * 0.6);
@@ -102,7 +115,7 @@ function swing() {
 
 function pitchArrived() {
   if (game.online && game.top) { state = 'await'; timer = 6000; return; }   // wait for the guest's swing
-  SFX.mitt();
+  SFX.mitt(); mittPop = 1;
   if (!game.top) {
     if (pitch.swung || inZone(pitch)) strike(); else ball();
     return;
@@ -116,7 +129,7 @@ function pitchArrived() {
   const nasty = (pitch.type === 'Fastball' ? p.velo : p.brk) / 100;
   const chance = (0.45 + b.con / 200 - nasty * 0.18 + (repeat ? 0.1 : 0) - (good ? 0 : 0.25)) * hard;
   if (Math.random() > chance) return strike();
-  const middle = 1 - Math.min(1, Math.hypot(pitch.x - 240, pitch.y - 555) / 75);
+  const middle = 1 - Math.min(1, Math.hypot(pitch.x - 240, pitch.y - 390) / 60);
   contact(rand(0.05, 0.75) + middle * 0.2 + (repeat ? 0.05 : 0), rand(-0.05, 0.08));
 }
 
@@ -136,7 +149,11 @@ function contact(quality, boost) {
   else if (kind === 'line') { dist = 90 + power * 190; hang = 0.8 + power * 0.9; }
   else { dist = 90 + power * 150; hang = dist / (70 + power * 70); }
   dist = Math.max(55, kind === 'homer' ? dist : Math.min(dist, 320));
-  startLivePlay(kind, Math.sin(angle) * dist, Math.cos(angle) * dist, hang);
+  const w = pitchWorld(pitch, Math.min(pitch.t, 1));
+  hitFlash = { x: w.x, y: w.y, z: w.z, t: 0.3 };
+  pendingHit = [kind, Math.sin(angle) * dist, Math.cos(angle) * dist, hang];
+  state = 'impact'; timer = 280;
+  showControls();
 }
 
 const runSpeed = p => (21 + p.spd * 0.11);
@@ -173,7 +190,7 @@ function startLivePlay(kind, x, z, hang) {
   if (kind === 'homer') get = hang;
 
   play = { kind, x: spot[0], z: spot[1], hang, get, chaser, caught, t: 0, phase: 'flight', wait: 0, done: 0,
-    outs: 0, runs: 0, scored: 0, forceOut: false, runners: [], throw: null, at: spot, call: '' };
+    outs: 0, runs: 0, scored: 0, forceOut: false, runners: [], throw: null, at: spot, call: '', holder: chaser, thrower: null, cover: {}, idle: 0 };
   const addRunner = (player, from) => play.runners.push({ player, from, d: from, goal: from, out: false, forced: false, speed: runSpeed(player) / 90 });
   for (let i = 2; i >= 0; i--) if (game.bases[i]) addRunner(game.bases[i], i + 1);
   addRunner(batter(), 0);   // lead runner first, batter last
@@ -187,8 +204,8 @@ function setGoals() {
   if (play.kind === 'homer') { play.runners.forEach(r => r.goal = 4); return; }
   if (play.caught) {
     hit.out = true; play.outs = 1; play.forceOut = true;
-    // tag up and score on a deep fly
-    for (const r of play.runners) if (r.from === 3 && !r.out && game.outs < 2 && Math.hypot(play.x, play.z) > 210) r.goal = 4;
+    // the computer tags up and scores on a deep fly; you press the number keys
+    if (!humanBats()) for (const r of play.runners) if (r.from === 3 && !r.out && game.outs < 2 && Math.hypot(play.x, play.z) > 210) r.goal = 4;
     return;
   }
   let ahead = 5;
@@ -196,31 +213,51 @@ function setGoals() {
     const i = game.bases.slice(0, r.from).every(Boolean);      // is this runner forced?
     r.forced = r.from === 0 || i;
     r.goal = r.forced ? r.from + 1 : r.from;
-    // runners (not the batter) get a head start from their lead
-    if (r.from > 0) r.d = r.from + 0.18;
-    // take another base if the runner can beat the throw
-    let extra = play.kind !== 'ground' ? 3 : r.from > 1 ? 1 : 0;
-    while (extra-- > 0 && r.goal < 4 && (r.goal + 1 - r.d) / r.speed <
-      play.get + throwTime([play.x, play.z], BASE_SPOTS[r.goal + 1], defender(play.chaser).arm)) r.goal++;
+    if (r.from > 0) r.d = r.from + 0.18;                        // a small lead off the base
+    if (!humanBats()) {
+      // the computer takes another base if the runner can beat the throw
+      let extra = play.kind !== 'ground' ? 3 : r.from > 1 ? 1 : 0;
+      while (extra-- > 0 && r.goal < 4 && (r.goal + 1 - r.d) / r.speed <
+        play.get + throwTime([play.x, play.z], BASE_SPOTS[r.goal + 1], defender(play.chaser).arm)) r.goal++;
+    }
     if (r.goal < 4) r.goal = Math.min(r.goal, ahead - 1);
+    if (r.goal === r.from) r.d = r.from;
     ahead = r.goal;
+  }
+}
+
+// number keys 1-4 while batting: send the runners to that base
+function runTo(n) {
+  if (!play || !humanBats() || play.kind === 'homer' || play.phase === 'loose') return;
+  let ahead = 5;
+  for (const r of play.runners) {              // lead runner first, so nobody passes anybody
+    if (r.out || r.d >= 4) continue;
+    let goal = r.goal;
+    if (n > goal) goal = n;
+    else if (n < goal && r.d <= n) goal = Math.max(n, r.forced ? r.from + 1 : r.from);   // stop at that base
+    if (goal < 4) goal = Math.min(goal, ahead - 1);
+    if (goal > r.goal && r.goal === r.from) r.d = Math.max(r.d, r.from + 0.18);
+    r.goal = goal;
+    ahead = goal;
   }
 }
 
 const moving = () => play.runners.filter(r => !r.out && r.d < r.goal);
 
 function throwTo(base) {
-  if (!play || play.phase !== 'held') return;
-  const arm = defender(play.chaser).arm;
+  if (!play || play.phase !== 'held' || !(base >= 1 && base <= 4) || BASE_FIELDER[base] === play.holder) return;
+  const arm = defender(play.holder).arm;
+  play.thrower = play.holder;
   play.throw = { from: play.at, to: BASE_SPOTS[base], base, t: 0, time: throwTime(play.at, BASE_SPOTS[base], arm) };
   play.phase = 'throw';
   showControls();
 }
 
 function cpuThrow() {
+  const arm = defender(play.holder).arm;
   const options = moving().map(r => ({ r, left: (r.goal - r.d) / r.speed,
-    need: throwTime(play.at, BASE_SPOTS[r.goal], defender(play.chaser).arm) })).filter(o => o.need < o.left);
-  if (!options.length) { play.phase = 'loose'; return; }
+    need: throwTime(play.at, BASE_SPOTS[r.goal], arm) })).filter(o => o.need < o.left && BASE_FIELDER[o.r.goal] !== play.holder);
+  if (!options.length) { play.wait = 0; return; }               // no play to make: look again in a moment
   // get the lead forced runner when a double play is possible, otherwise the lead runner
   const forced = options.filter(o => o.r.forced);
   const pick = (game.outs + play.outs < 2 && forced.length > 1) ? forced[0] : options[0];
@@ -231,7 +268,7 @@ function throwArrived() {
   const base = play.throw.base;
   play.at = BASE_SPOTS[base];
   play.throw = null;
-  const r = moving().find(q => q.goal === base);
+  const r = moving().find(q => q.goal === base);          // a runner who has not got there yet is tagged
   if (r) {
     r.out = true; play.outs++;
     play.forceOut = r.forced;
@@ -241,35 +278,50 @@ function throwArrived() {
     play.call = 'SAFE at ' + BASE_NAMES[base] + '!';
     umpire('Safe!');
   }
+  play.holder = BASE_FIELDER[base];                        // the baseman now has the ball
+  play.cover[play.holder] = BASE_SPOTS[base];
   play.phase = 'held';
   play.wait = 0;
   showControls();
 }
 
+function toLoose() { play.phase = 'loose'; showControls(); }
+
 function updatePlay(sec) {
   play.t += sec;
   if (swingTime > 0) swingTime -= sec * 1000;
   const inAir = play.t < play.get;
+  let front = null;                         // the runner ahead of this one
   for (const r of play.runners) {
-    if (r.out || r.d >= r.goal) continue;
-    // on a caught fly the tag-up runner waits for the catch
-    if (play.caught && inAir) continue;
-    r.d = Math.min(r.goal, r.d + r.speed * sec);
-    if (r.d >= 4) play.scored++;
+    if (!r.out && r.d < r.goal && !(play.caught && inAir)) {   // on a caught fly the tag-up runner waits for the catch
+      let d = Math.min(r.goal, r.d + r.speed * sec);
+      if (front !== null && front < 4) d = Math.min(d, Math.max(r.d, front - 0.12));    // no passing
+      r.d = d;
+      if (r.d >= 4) play.scored++;
+    }
+    if (!r.out) front = r.d;
   }
   if (play.phase === 'flight' && !inAir) {
-    if (play.kind === 'homer') { play.phase = 'loose'; SFX.homer(); }
+    if (play.kind === 'homer') { toLoose(); SFX.homer(); crowdEnergy = 1; }
     else {
       play.phase = 'held';
       play.at = [play.x, play.z];
+      play.wait = 0;
       if (play.caught) { play.call = 'CAUGHT!'; umpire('Out!'); SFX.mitt(); }
       showControls();
     }
   } else if (play.phase === 'held') {
     play.wait += sec;
-    if (game.outs + play.outs >= 3 || !moving().length) play.phase = 'loose';
-    else if (!game.top && !game.online) { if (play.wait > 0.25) cpuThrow(); }   // computer is fielding
-    else if (play.wait > (game.online ? 4 : 2.5)) cpuThrow();     // you took too long
+    if (game.outs + play.outs >= 3) toLoose();
+    else if (!moving().length) {
+      // nobody is running: the person batting gets a moment to send a runner on
+      play.idle += sec;
+      if (!humanBats() || play.idle > 1.4) toLoose();
+    } else {
+      play.idle = 0;
+      if (cpuFields()) { if (play.wait > 0.25) cpuThrow(); }        // computer is fielding
+      else if (play.wait > (game.online ? 4 : 2.5)) cpuThrow();     // you took too long
+    }
   } else if (play.phase === 'throw') {
     play.throw.t += sec;
     if (play.throw.t >= play.throw.time) throwArrived();
@@ -305,8 +357,8 @@ function endPlay() {
     words = p.kind === 'homer' ? 'HOME RUN!' : ['', 'SINGLE!', 'DOUBLE!', 'TRIPLE!', 'HOME RUN!'][reached];
     if (p.kind === 'homer') { game.homers[t]++; burst(); }
   }
-  if (runs) { words += '  +' + runs; SFX.cheer(); }
-  play = null; cam = BAT_CAM;
+  if (runs) { words += '  +' + runs; SFX.cheer(); crowdEnergy = 1; }
+  play = null;
   nextBatter();
   say(words, 1400);
 }
@@ -366,6 +418,7 @@ function afterMessage() {
 
 // ---------- main loop ----------
 function update(dt) {
+  if (state !== 'paused') updateCam(dt);
   if (state === 'menu' || state === 'paused' || state === 'over') return;
   if (me() === 1) return guestUpdate(dt);
   if (swingTime > 0 && state !== 'live') swingTime -= dt;
@@ -376,6 +429,7 @@ function update(dt) {
     const limit = game.top ? 1 : 1 + swingRules().timing / pitch.time;
     if (pitch.t >= limit) pitchArrived();
   } else if (state === 'meter') meter += dt / 230;
+  else if (state === 'impact') { timer -= dt; if (timer <= 0) startLivePlay(...pendingHit); }
   else if (state === 'live') {
     updatePlay(dt / 1000);
     if (game.online && state === 'live') { game.sync = (game.sync || 0) + dt; if (game.sync > 120) { game.sync = 0; tell('live', { play }); } }
