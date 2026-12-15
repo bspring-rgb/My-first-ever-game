@@ -1,28 +1,20 @@
-// menu.js - menus, buttons, saving, controls and drawing the screen
+// menu.js - main menu, game buttons, results, controls and drawing the screen
 const ui = document.getElementById('ui');
 const wrap = document.getElementById('wrap');
-const SAVE_KEY = 'moonlight-sluggers';
-let save = { name: 'Player', team: 'Comets', color: '#e8912d', coins: 0, xp: 0, wins: 0, losses: 0, innings: 9, level: 'Normal', sound: true };
-try { save = Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { /* no save yet */ }
-function store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* saving is blocked */ } }
-setSound(save.sound);
-
-const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const playerLevel = () => Math.floor(save.xp / 200) + 1;
-function overall() {
-  const h = HOME_ROSTER.hitters.reduce((s, p) => s + (p.con + p.pow + p.spd + p.fld + p.arm) / 5, 0) / 9;
-  const p = HOME_ROSTER.pitchers.reduce((s, q) => s + (q.velo + q.ctl + q.brk) / 3, 0) / 3;
-  return Math.round((h * 9 + p) / 10);
-}
+let TEAMS = [{ name: '', team: 'Comets', color: '#e8912d', logo: '⭐' }, { team: 'Owls', color: '#2f62b8', logo: '🦉' }];
+let confetti = [];
+const me = () => net && net.role === 'guest' ? 1 : 0;     // which team you control
+const iAmBatting = () => (game.top ? 1 : 0) === me();
 
 function button(label, onClick, cls = '') {
   const b = document.createElement('button');
   b.textContent = label;
   b.className = cls;
-  // pointerdown so swings and throws are not delayed
   const act = () => { startAudio(); SFX.click(); onClick(); };
-  b.addEventListener('pointerdown', e => { e.preventDefault(); act(); });
-  b.addEventListener('click', e => { if (e.detail === 0) act(); });
+  if (cls === 'fast') {   // swings and throws must not be delayed
+    b.addEventListener('pointerdown', e => { e.preventDefault(); act(); });
+    b.addEventListener('click', e => { if (e.detail === 0) act(); });
+  } else b.addEventListener('click', act);
   return b;
 }
 function add(tag, cls, html = '') {
@@ -31,101 +23,157 @@ function add(tag, cls, html = '') {
   ui.appendChild(el);
   return el;
 }
+function toast(words) {
+  const el = document.createElement('div');
+  el.className = 'toast'; el.textContent = words;
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+function burst() {
+  for (let i = 0; i < 120; i++) confetti.push({ x: rand(0, 480), y: rand(-200, 0), vx: rand(-60, 60), vy: rand(80, 260), c: `hsl(${rand(0, 360)} 90% 65%)`, life: 2.5 });
+}
+
+const playerLevel = () => Math.floor(save.xp / 200) + 1;
+function applyStyle() {
+  SKY = { Night: ['#060a1f', '#2b3a73'], Sunset: ['#4a2360', '#ff9e5e'], Day: ['#3f8fe0', '#bfe6ff'] }[save.gear.stadium];
+}
+gearFor = shirt => shirt === TEAMS[me()].color ? save.gear : null;
 
 function mainMenu() {
+  leaveRoom();
   state = 'menu'; game = null; play = null; cam = BAT_CAM; ui.innerHTML = '';
-  add('div', 'profile', `${escapeHtml(save.name)} &nbsp;·&nbsp; Level ${playerLevel()} &nbsp;·&nbsp; 🪙 ${save.coins}
+  TEAMS = [{ team: save.team, color: save.color, logo: save.logo }, { team: 'Owls', color: '#2f62b8', logo: '🦉' }];
+  const note = checkSeason();
+  add('div', 'profile', `${save.logo} ${escapeHtml(save.name)} · Level ${playerLevel()} · 🪙 ${save.coins} · 💎 ${save.gems}
     <div class="bar"><i style="width:${save.xp % 200 / 2}%"></i></div>
-    <small>${save.xp % 200}/200 XP &nbsp;·&nbsp; Team rating ${overall()} &nbsp;·&nbsp; ${save.wins} W ${save.losses} L</small>`);
+    <small>${save.xp % 200}/200 XP · Team rating ${overall()} · ${save.wins} W ${save.losses} L</small>`);
   const m = add('div', 'menu');
-  m.append(button('PLAY GAME', pregame), button('HOW TO PLAY', howTo, 'blue'), button('SETTINGS', settings, 'blue'));
+  const daily = save.lastLogin !== today() ? ' 🎁' : '';
+  [['PLAY GAME', () => startMatch('quick'), ''], ['CAREER', career], ['MULTIPLAYER', () => multiplayer()], ['MY TEAM', () => myTeam()],
+    ['COLLECTION', collection], ['UPGRADES', upgrades], ['SHOP', shop], ['MISSIONS' + daily, missionScreen],
+    ['RANKINGS', () => rankings()], ['CUSTOMIZE', customize], ['SETTINGS', settings], ['HOW TO PLAY', howTo]]
+    .forEach(([label, fn, cls], i) => m.appendChild(button(label, fn, cls ?? 'blue')));
+  if (note) toast(note);
 }
 
 function howTo() {
-  ui.innerHTML = '';
-  const p = add('div', 'panel', `<h2>How to play</h2>
-    <p><b>Batting:</b> move the yellow ring to where the ball will cross, then press SWING (or Space) as it arrives. On a computer you can also click.</p>
+  const p = panel('How to play', `<p><b>Batting:</b> move the ring to where the ball will cross, then press SWING (or Space) as it arrives. On a computer you can also click.</p>
     <p><b>Contact swing</b> is easier to connect. <b>Power swing</b> is harder but hits farther.</p>
     <p><b>Pitching:</b> pick a pitch, tap a spot, then press THROW when the marker is in the middle. Mixing pitches fools batters.</p>
-    <p><b>Fielding:</b> when your player has the ball, choose a base. Throw to second and then first for a double play.</p>`);
-  p.appendChild(button('BACK', mainMenu));
+    <p><b>Fielding:</b> your players run to the ball. You choose the base to throw to. Throw to second and then first for a double play.</p>`);
+  back(p);
 }
 
 function settings() {
-  ui.innerHTML = '';
   const option = (v, now) => `<option ${v === now ? 'selected' : ''}>${v}</option>`;
-  const p = add('div', 'panel', `<h2>Settings</h2>
-    <label>Username<input id="name" maxlength="14" value="${escapeHtml(save.name)}"></label>
-    <label>Team name<input id="team" maxlength="10" value="${escapeHtml(save.team)}"></label>
-    <label>Team color<input id="color" type="color" value="${save.color}" style="height:44px"></label>
+  const p = panel('Settings', `<label>Username<input id="name" maxlength="14" value="${escapeHtml(save.name)}"></label>
     <label>Innings<select id="innings">${option(9, save.innings)}${option(3, save.innings)}</select></label>
     <label>Difficulty<select id="level">${Object.keys(LEVELS).map(k => option(k, save.level)).join('')}</select></label>
     <label>Sound<select id="sound">${option('On', save.sound ? 'On' : 'Off')}${option('Off', save.sound ? 'On' : 'Off')}</select></label>`);
   const val = id => p.querySelector('#' + id).value;
   p.appendChild(button('SAVE', () => {
-    Object.assign(save, { name: val('name').trim() || 'Player', team: val('team').trim() || 'Comets', color: val('color'),
-      innings: Number(val('innings')), level: val('level'), sound: val('sound') === 'On' });
+    Object.assign(save, { name: val('name').trim() || 'Player', innings: Number(val('innings')), level: val('level'), sound: val('sound') === 'On' });
     setSound(save.sound); store(); mainMenu();
   }));
+  back(p);
 }
 
-function pregame() {
-  ui.innerHTML = '';
-  const rows = HOME_ROSTER.hitters.map((p, i) => `<tr><td>${i + 1}</td><td style="text-align:left">${p.name}</td><td>${p.pos}</td><td>${p.con}</td><td>${p.pow}</td><td>${p.spd}</td><td>${p.fld}</td><td>${p.arm}</td></tr>`).join('');
-  const p = add('div', 'panel', `<h2>Your lineup</h2>
-    <table><tr><th>#</th><th>Name</th><th>Pos</th><th>Con</th><th>Pow</th><th>Spd</th><th>Fld</th><th>Arm</th></tr>${rows}</table>
-    <label>Choose your starting pitcher</label>`);
-  HOME_ROSTER.pitchers.forEach((q, i) => p.appendChild(button(`${q.name}  ·  Speed ${q.velo}  Control ${q.ctl}  Break ${q.brk}`, () => {
-    myPitcher = i;
-    newGame(save.innings, save.level);
-  }, 'blue')));
-  p.appendChild(button('BACK', mainMenu));
+// a game against the computer: 'quick' or 'career'
+function startMatch(mode) {
+  const L = mode === 'career' ? LEAGUES[save.league] : { opp: 'Owls', color: '#2f62b8', boost: 0 };
+  Object.assign(HOME_ROSTER, myRoster());
+  const boost = p => {
+    const out = Object.assign({}, p);
+    for (const k in STAT_NAMES) if (out[k] !== undefined) out[k] = Math.max(20, Math.min(99, out[k] + L.boost));
+    return out;
+  };
+  AWAY_ROSTER.hitters = AWAY_BASE.hitters.map(boost);
+  AWAY_ROSTER.pitchers = AWAY_BASE.pitchers.map(boost);
+  TEAMS = [{ team: save.team, color: save.color, logo: save.logo },
+    { team: L.opp, color: L.color === save.color ? '#b82f3f' : L.color, logo: '🦉' }];
+  newGame(save.innings, save.level, { mode });
 }
+const AWAY_BASE = { hitters: AWAY_ROSTER.hitters, pitchers: AWAY_ROSTER.pitchers };
 
 // buttons shown during a game
 function showControls() {
   ui.innerHTML = '';
   if (!game || state === 'menu' || state === 'over') return;
-  const quit = button('II', pause, 'quit');
-  ui.appendChild(quit);
+  ui.appendChild(button('II', pause, 'quit'));
   const row = add('div', 'row');
   if (state === 'choose') {
     Object.keys(PITCHES).forEach(n => row.appendChild(button(n, () => { chosen = n; state = 'aim'; showControls(); }, 'blue')));
   } else if (state === 'aim') {
     row.appendChild(button('Change pitch', () => { state = 'choose'; showControls(); }, 'blue'));
   } else if (state === 'meter') {
-    row.appendChild(button('THROW', releasePitch));
-  } else if (!game.top && (state === 'ready' || state === 'pitch')) {
+    row.appendChild(button('THROW', releasePitch, 'fast'));
+  } else if (iAmBatting() && (state === 'ready' || state === 'pitch')) {
     for (const type of ['contact', 'power'])
       row.appendChild(button(type.toUpperCase(), () => { swingType = type; showControls(); }, 'blue' + (swingType === type ? ' on' : '')));
-    row.appendChild(button('SWING', swing));
-  } else if (state === 'live' && game.top && play.phase === 'held') {
-    ['1ST', '2ND', '3RD', 'HOME'].forEach((n, i) => row.appendChild(button(n, () => throwTo(i + 1))));
+    row.appendChild(button('SWING', swing, 'fast'));
+  } else if (state === 'live' && !iAmBatting() && play.phase === 'held') {
+    ['1ST', '2ND', '3RD', 'HOME'].forEach((n, i) => row.appendChild(button(n, () => {
+      if (me() === 1) send({ k: 'throw', base: i + 1 }); else throwTo(i + 1);
+    }, 'fast')));
   }
 }
 
 function pause() {
-  const was = state;
-  state = 'paused'; ui.innerHTML = '';
-  const p = add('div', 'panel', '<h2>Paused</h2>');
-  p.append(button('RESUME', () => { state = was; showControls(); }), button('QUIT GAME', mainMenu, 'blue'));
+  const online = game && game.online, was = state;
+  if (!online) state = 'paused';        // an online game keeps going
+  ui.innerHTML = '';
+  const p = add('div', 'panel', `<h2>${online ? 'Menu' : 'Paused'}</h2>`);
+  p.append(button('RESUME', () => { if (!online) state = was; showControls(); }), button('QUIT GAME', mainMenu, 'blue'));
+}
+
+// ---------- after the game ----------
+function reward() {
+  const t = me(), you = game.score[t], won = you > game.score[1 - t], mode = game.mode;
+  const mult = mode === 'career' ? LEAGUES[save.league].mult : mode === 'online' ? 1.5 : 1;
+  const coins = Math.round((50 + you * 10 + (won ? 100 : 0)) * mult);
+  const xp = Math.round((40 + game.hits[t] * 5 + game.homers[t] * 15 + (won ? 60 : 0)) * mult);
+  const notes = [`+${coins} coins, +${xp} XP`];
+  const before = playerLevel();
+  save.coins += coins; save.xp += xp; save[won ? 'wins' : 'losses']++;
+  checkSeason();
+  save.rp = Math.max(0, save.rp + (won ? Math.round(25 * mult) : -10));
+  if (playerLevel() > before) { save.gems += 5; notes.push(`Level up! You are level ${playerLevel()} (+5 gems)`); }
+
+  const m = missions().progress;
+  const bump = (k, n) => m[k] = (m[k] || 0) + n;
+  bump('homers', game.homers[t]); bump('hits', game.hits[t]); bump('ks', game.ks[t]);
+  if (won) bump('wins', 1);
+  if (won && mode === 'online') bump('online', 1);
+
+  // your players gain experience
+  for (const name of save.lineup.map(l => l.name).concat(save.pitcher)) {
+    const o = save.owned[name];
+    if (o.lvl >= 50) continue;
+    o.xp += Math.round((60 + (won ? 40 : 0)) * mult);
+    while (o.lvl < 50 && o.xp >= xpNeeded(o.lvl)) { o.xp -= xpNeeded(o.lvl); o.lvl++; o.pts++; notes.push(`${displayName(name)} reached level ${o.lvl}`); }
+  }
+  if (mode === 'career' && won && ++save.leagueWins >= 3) {
+    save.leagueWins = 0;
+    if (save.league < 5) { save.league++; save.gems += 10; notes.push(`Promoted to the ${LEAGUES[save.league].name}! +10 gems`); }
+    else { save.coins += 1000; notes.push('LEGENDS CHAMPION! +1000 coins'); }
+  }
+  store(); postScore();
+  return { won, notes };
 }
 
 function endGame() {
-  const [you, them] = game.score, won = you > them;
-  const coins = 50 + you * 10 + (won ? 100 : 0), xp = 40 + game.hits[0] * 5 + game.homers * 15 + (won ? 60 : 0);
-  save.coins += coins; save.xp += xp; save[won ? 'wins' : 'losses']++;
-  store();
+  const t = me(), { won, notes } = reward(), mode = game.mode, innings = Math.max(game.innings, game.inning);
   state = 'over'; ui.innerHTML = '';
-  won ? SFX.win() : SFX.lose();
-  const count = Math.max(game.innings, game.inning);
-  const head = Array.from({ length: count }, (_, i) => `<th>${i + 1}</th>`).join('');
-  const line = (t, name) => `<tr><td><b>${name}</b></td>${Array.from({ length: count }, (_, i) => `<td>${game.line[t][i] ?? '-'}</td>`).join('')}<td><b>${game.score[t]}</b></td><td>${game.hits[t]}</td></tr>`;
+  won ? (SFX.win(), burst()) : SFX.lose();
+  const head = Array.from({ length: innings }, (_, i) => `<th>${i + 1}</th>`).join('');
+  const line = i => `<tr><td><b>${escapeHtml(TEAMS[i].team)}</b></td>${Array.from({ length: innings }, (_, n) => `<td>${game.line[i][n] ?? '-'}</td>`).join('')}<td><b>${game.score[i]}</b></td><td>${game.hits[i]}</td></tr>`;
   const p = add('div', 'panel', `<h2>${won ? 'YOU WIN!' : 'YOU LOSE'}</h2>
-    <table><tr><th></th>${head}<th>R</th><th>H</th></tr>${line(1, 'Owls')}${line(0, escapeHtml(save.team))}</table>
-    <p>Home runs: ${game.homers} &nbsp; Strikeouts thrown: ${game.strikeouts}</p>
-    <p>+${coins} coins &nbsp; +${xp} XP</p>`);
-  p.append(button('PLAY AGAIN', pregame), button('MAIN MENU', mainMenu, 'blue'));
+    <div style="overflow:auto"><table><tr><th></th>${head}<th>R</th><th>H</th></tr>${line(1)}${line(0)}</table></div>
+    <p>Home runs: ${game.homers[t]} · Strikeouts thrown: ${game.ks[t]}</p>
+    ${notes.map((n, i) => `<p class="gain" style="animation-delay:${i * 0.25}s">${escapeHtml(n)}</p>`).join('')}`);
+  if (mode === 'online') p.append(button('REMATCH', () => { net.ready = true; send({ k: 'ready' }); toast('Waiting for your opponent...'); maybeStart(); }));
+  else p.append(button('PLAY AGAIN', () => startMatch(mode)));
+  p.append(button('MAIN MENU', mainMenu, 'blue'));
 }
 
 // ---------- controls on the field ----------
@@ -134,12 +182,12 @@ function toCanvas(e) {
   return { x: (e.clientX - r.left) * 480 / r.width, y: (e.clientY - r.top) * 720 / r.height };
 }
 const clampAim = p => ({ x: Math.max(140, Math.min(340, p.x)), y: Math.max(460, Math.min(645, p.y)) });
-canvas.addEventListener('pointermove', e => { if (game && !game.top) aim = clampAim(toCanvas(e)); });
+canvas.addEventListener('pointermove', e => { if (game && iAmBatting()) aim = clampAim(toCanvas(e)); });
 canvas.addEventListener('pointerdown', e => {
   startAudio();
   if (!game) return;
   const p = toCanvas(e);
-  if (!game.top) {
+  if (iAmBatting()) {
     aim = clampAim(p);
     if (e.pointerType === 'mouse') swing();        // on phones, use the SWING button
   } else if (state === 'aim' && p.y > 440 && p.y < 645 && p.x > 130 && p.x < 350) {
@@ -153,10 +201,8 @@ addEventListener('keydown', e => {
 });
 
 // ---------- drawing ----------
-const teamColor = comets => comets ? save.color : '#2f62b8';
-
 function drawPeople() {
-  const fieldShirt = teamColor(game.top), runShirt = teamColor(!game.top);
+  const fieldShirt = TEAMS[game.top ? 0 : 1].color, runShirt = TEAMS[game.top ? 1 : 0].color;
   const wide = !!play, grow = wide ? 2.4 : 1, list = [];
   const put = (x, z, shirt, pose, k, look) => {
     const s = project(x, z);
@@ -165,13 +211,12 @@ function drawPeople() {
   Object.keys(POS_SPOT).forEach((pos, i) => {
     let [x, z] = POS_SPOT[pos], pose = pos === 'C' ? 'crouch' : 'ready', k = 0;
     if (!wide && pos === 'C') return;
-    if (pos === 'P' && state === 'ready') { pose = 'windup'; k = 1 - Math.max(0, timer) / 1100; }
+    if (pos === 'P' && state === 'ready') { pose = 'windup'; k = Math.min(1, 1 - timer / 1100); }
     if (pos === 'P' && state === 'pitch') pose = 'throw';
     if (play && pos === play.chaser && play.kind !== 'homer') {
       const u = Math.min(1, play.t / play.get);
-      // a fielder that misses a fly ball stops short, then picks it up
       x += (play.x - x) * u; z += (play.z - z) * u;
-      if (u < 1) { pose = 'run'; k = play.t * 14; } else if (play.phase === 'throw' && play.throw.t < 0.3) pose = 'throw';
+      if (u < 1) { pose = 'run'; k = play.t * 14; } else if (play.throw && play.throw.t < 0.3) pose = 'throw';
     }
     put(x, z, fieldShirt, pose, k, i);
   });
@@ -184,6 +229,14 @@ function drawPeople() {
     });
   } else {
     game.bases.forEach((r, i) => { if (r) put(BASE_SPOTS[i + 1][0] - 5, BASE_SPOTS[i + 1][1], runShirt, 'ready', 0, i + 2); });
+    // rare players glow
+    const fancy = RARITIES.indexOf(batter().rarity);
+    if (fancy >= 2) {
+      const s = project(-3.1, 0, 3);
+      ctx.globalAlpha = 0.25 + Math.sin(performance.now() / 200) * 0.08;
+      circle(s.x, s.y, 95, RARITY_COLOR[batter().rarity]);
+      ctx.globalAlpha = 1;
+    }
     put(-3.1, 0, runShirt, 'bat', swingTime > 0 ? 1 : 0, 1);
   }
   list.sort((a, b) => a.y - b.y).forEach(o => o.go());
@@ -210,8 +263,8 @@ function drawBall() {
 
 function drawScoreboard() {
   box(0, 0, 480, 56, '#151c3d');
-  text(save.team + ' ' + game.score[0], 12, 24, 17, '#ffd166', 'left');
-  text('Owls ' + game.score[1], 12, 47, 17, '#8fd3ff', 'left');
+  text(TEAMS[0].logo + ' ' + TEAMS[0].team + ' ' + game.score[0], 8, 24, 15, '#ffd166', 'left');
+  text(TEAMS[1].logo + ' ' + TEAMS[1].team + ' ' + game.score[1], 8, 47, 15, '#8fd3ff', 'left');
   text((game.top ? '▲ ' : '▼ ') + game.inning, 165, 35, 20);
   text('B ' + game.balls + '  S ' + game.strikes + '  O ' + Math.min(3, game.outs + (play ? play.outs : 0)), 285, 35, 18);
   [[446, 30], [426, 14], [406, 30]].forEach(([x, y], i) => {
@@ -222,7 +275,8 @@ function drawScoreboard() {
   const b = batter(), p = currentPitcher();
   box(0, 56, 480, 24, 'rgba(11,16,38,0.75)');
   text(`At bat: ${b.name} (CON ${b.con} POW ${b.pow})`, 8, 73, 12, '#fff', 'left');
-  text(`P: ${p.name}`, 415, 73, 12, '#fff', 'right');
+  text(`P: ${p.name}`, 425, 73, 12, '#fff', 'right');
+  if (game.online) text(iAmBatting() ? `YOUR TURN: BAT · vs ${net.peer.name}` : `YOUR TURN: PITCH · vs ${net.peer.name}`, 240, 98, 13, '#4fd18b');
 }
 
 function hint(words) {
@@ -230,16 +284,21 @@ function hint(words) {
   text(words, 240, 441, 16);
 }
 
+function drawConfetti() {
+  confetti.forEach(c => box(c.x, c.y, 6, 9, c.c));
+}
+
 function draw() {
   cam = play ? FIELD_CAM : BAT_CAM;
   drawField();
   if (!game) {
     const t = performance.now() / 1000;
-    text('MOONLIGHT', 240, 190, 52, '#fdf3c4');
-    text('SLUGGERS', 240, 245, 52, '#ffd166');
-    person(70, 405 + Math.sin(t * 3) * 3, 22, teamColor(true), 'bat', Math.sin(t * 1.5) > 0.85 ? 1 : 0, 1);
-    person(410, 405, 22, teamColor(false), 'windup', (Math.sin(t * 2) + 1) / 2, 2);
-    person(240, 395, 18, teamColor(true), 'run', t * 8, 3);
+    text('MOONLIGHT', 240, 140, 46, '#fdf3c4');
+    text('SLUGGERS', 240, 185, 46, '#ffd166');
+    person(60, 285 + Math.sin(t * 3) * 3, 14, save.color, 'bat', Math.sin(t * 1.5) > 0.85 ? 1 : 0, 1);
+    person(420, 285, 14, '#2f62b8', 'windup', (Math.sin(t * 2) + 1) / 2, 2);
+    person(240, 275, 12, save.color, 'run', t * 8, 3);
+    drawConfetti();
     return;
   }
   drawPeople();
@@ -247,14 +306,14 @@ function draw() {
   if (play) {
     drawBall();
     if (play.call) text(play.call, 240, 130, 30, '#fdf3c4');
-    if (game.top && play.phase === 'held') hint('Throw to which base?');
-    return;
+    if (!iAmBatting() && play.phase === 'held') hint('Throw to which base?');
+    return drawConfetti();
   }
   ctx.strokeStyle = 'rgba(255,255,255,0.55)';
   ctx.lineWidth = 2;
   ctx.strokeRect(ZONE.x, ZONE.y, ZONE.w, ZONE.h);
   if (state === 'pitch') { const b = ballPosition(); circle(b.x, b.y, b.r, '#fff'); }
-  if (!game.top && (state === 'ready' || state === 'pitch')) {
+  if (iAmBatting() && (state === 'ready' || state === 'pitch')) {
     ctx.strokeStyle = swingType === 'power' ? '#ff5d73' : '#ffd166'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(aim.x, aim.y, swingRules().reach * 0.6, 0, Math.PI * 2); ctx.stroke();
   }
@@ -271,6 +330,7 @@ function draw() {
     box(20, 380, 440, 60, 'rgba(11,16,38,0.75)');
     text(message, 240, 421, 32, '#fdf3c4');
   }
+  drawConfetti();
 }
 
 function resize() {
@@ -279,11 +339,17 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+setSound(save.sound);
+applyStyle();
+store();
 mainMenu();
 
 let last = performance.now();
 function loop(now) {
-  update(Math.min(50, now - last));
+  const dt = Math.min(50, now - last);
+  update(dt);
+  confetti.forEach(c => { c.x += c.vx * dt / 1000; c.y += c.vy * dt / 1000; c.life -= dt / 1000; });
+  confetti = confetti.filter(c => c.life > 0);
   last = now;
   if (state !== 'paused') draw();
   requestAnimationFrame(loop);

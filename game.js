@@ -14,32 +14,35 @@ const BASE_NAMES = ['', 'first', 'second', 'third', 'home'];
 
 let game = null, state = 'menu', timer = 0, message = '', pitch = null, play = null;
 let chosen = 'Fastball', swingType = 'contact', target = null, meter = 0, aim = { x: 240, y: 555 }, swingTime = 0;
-let myPitcher = 0;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const inZone = p => p.x >= ZONE.x && p.x <= ZONE.x + ZONE.w && p.y >= ZONE.y && p.y <= ZONE.y + ZONE.h;
 const batTeam = () => game.top ? 1 : 0;               // 0 = you, 1 = opponent
 const roster = t => t === 0 ? HOME_ROSTER : AWAY_ROSTER;
 const batter = () => roster(batTeam()).hitters[game.order[batTeam()] % 9];
-const currentPitcher = () => game.top ? HOME_ROSTER.pitchers[myPitcher] : AWAY_ROSTER.pitchers[0];
+const currentPitcher = () => (game.top ? HOME_ROSTER : AWAY_ROSTER).pitchers[0];
 const defender = pos => pos === 'P' ? currentPitcher() : roster(1 - batTeam()).hitters.find(p => p.pos === pos)
   || roster(1 - batTeam()).hitters.find(p => p.pos === 'DH');
 
-function newGame(innings, level) {
-  game = { innings, level, inning: 1, top: true, score: [0, 0], line: [[], []], hits: [0, 0], homers: 0, strikeouts: 0,
+function newGame(innings, level, extra) {
+  game = { innings, level, online: false, mode: 'quick', inning: 1, top: true, score: [0, 0], line: [[], []], hits: [0, 0], homers: [0, 0], ks: [0, 0],
     order: [0, 0], outs: 0, balls: 0, strikes: 0, bases: [null, null, null], lastPitch: '' };
+  Object.assign(game, extra);
   game.line[1][0] = 0;
   say('PLAY BALL!', 1300, 'start');
 }
 
 let afterSay = 'next';
-function say(words, ms = 1000, then = 'next') { message = words; state = 'message'; timer = ms; afterSay = then; showControls(); }
+function say(words, ms = 1000, then = 'next') { message = words; state = 'message'; timer = ms; afterSay = then; showControls(); tell('say', { words }); }
+// send the guest what just happened
+function tell(k, more) { if (game && game.online) send(Object.assign({ k, game }, more)); }
 
 function startPlay() {
   cam = BAT_CAM; pitch = null; play = null; target = null;
   if (game.top) state = 'choose';
   else { state = 'ready'; timer = 1100; }
   showControls();
+  tell('turn');
 }
 
 // ---------- pitching ----------
@@ -50,6 +53,7 @@ function throwPitch(type, x, y) {
   pitch = { type, x, y, t: 0, swung: false, time: base.time * speed, bend: base.bend * move, arc: base.arc * move };
   state = 'pitch';
   showControls();
+  tell('pitch', { pitch });
 }
 
 function cpuPitch() {
@@ -72,8 +76,9 @@ const meterError = () => Math.sin(meter) * (85 - currentPitcher().ctl * 0.6);
 
 function releasePitch() {
   if (state !== 'meter') return;
-  const e = meterError();
-  throwPitch(chosen, target.x + e, target.y + e * 0.5);
+  const e = meterError(), x = target.x + e, y = target.y + e * 0.5;
+  if (me() === 1) { send({ k: 'pitch', type: chosen, x, y }); state = 'wait'; showControls(); return; }
+  throwPitch(chosen, x, y);
 }
 
 // ---------- batting ----------
@@ -83,7 +88,7 @@ function swingRules() {
 }
 
 function swing() {
-  if (state !== 'pitch' || game.top || pitch.swung) return;
+  if (state !== 'pitch' || !iAmBatting() || pitch.swung) return;
   pitch.swung = true;
   swingTime = 220;
   const rules = swingRules(), ball = ballPosition();
@@ -91,10 +96,12 @@ function swing() {
   const miss = Math.hypot(aim.x - ball.x, aim.y - ball.y);
   if (late > rules.timing || miss > rules.reach) return; // counted when the ball reaches the catcher
   const quality = 1 - 0.5 * late / rules.timing - 0.45 * miss / rules.reach;
-  contact(quality, rules.boost);
+  if (me() === 1) net.swing = { quality, boost: rules.boost };   // the host decides what happens
+  else contact(quality, rules.boost);
 }
 
 function pitchArrived() {
+  if (game.online && game.top) { state = 'await'; timer = 6000; return; }   // wait for the guest's swing
   SFX.mitt();
   if (!game.top) {
     if (pitch.swung || inZone(pitch)) strike(); else ball();
@@ -261,8 +268,8 @@ function updatePlay(sec) {
   } else if (play.phase === 'held') {
     play.wait += sec;
     if (game.outs + play.outs >= 3 || !moving().length) play.phase = 'loose';
-    else if (!game.top) { if (play.wait > 0.25) cpuThrow(); }   // computer is fielding
-    else if (play.wait > 2.5) cpuThrow();                        // you took too long
+    else if (!game.top && !game.online) { if (play.wait > 0.25) cpuThrow(); }   // computer is fielding
+    else if (play.wait > (game.online ? 4 : 2.5)) cpuThrow();     // you took too long
   } else if (play.phase === 'throw') {
     play.throw.t += sec;
     if (play.throw.t >= play.throw.time) throwArrived();
@@ -296,7 +303,7 @@ function endPlay() {
     game.hits[t]++;
     const reached = Math.round(hitterRunner.goal);
     words = p.kind === 'homer' ? 'HOME RUN!' : ['', 'SINGLE!', 'DOUBLE!', 'TRIPLE!', 'HOME RUN!'][reached];
-    if (p.kind === 'homer' && t === 0) game.homers++;
+    if (p.kind === 'homer') { game.homers[t]++; burst(); }
   }
   if (runs) { words += '  +' + runs; SFX.cheer(); }
   play = null; cam = BAT_CAM;
@@ -321,7 +328,7 @@ function strike() {
   game.strikes++;
   if (game.strikes >= 3) {
     game.outs++;
-    if (game.top) game.strikeouts++;
+    game.ks[1 - batTeam()]++;
     nextBatter(); umpire("Strike three! You're out!"); say('STRIKEOUT!');
   } else { umpire('Strike!'); say('STRIKE ' + game.strikes, 750); }
 }
@@ -335,20 +342,22 @@ function foul() {
   umpire('Foul ball'); say('FOUL BALL', 750);
 }
 
+function finishGame() { tell('over'); endGame(); }
+
 function afterMessage() {
   if (afterSay === 'start' || !game) return startPlay();
   const [you, them] = game.score, last = game.inning >= game.innings;
-  if (!game.top && last && you > them) return endGame();   // walk-off
+  if (!game.top && last && you > them) return finishGame();   // walk-off
   if (game.outs < 3) return startPlay();
   game.outs = 0; game.balls = 0; game.strikes = 0;
   game.bases = [null, null, null];
   if (game.top) {
-    if (last && you > them) return endGame();
+    if (last && you > them) return finishGame();
     game.top = false;
     game.line[0][game.inning - 1] = game.line[0][game.inning - 1] || 0;
     return say('YOUR TURN TO BAT', 1300, 'start');
   }
-  if (last && you !== them) return endGame();
+  if (last && you !== them) return finishGame();
   game.inning++;
   game.top = true;
   game.line[1][game.inning - 1] = 0;
@@ -358,13 +367,18 @@ function afterMessage() {
 // ---------- main loop ----------
 function update(dt) {
   if (state === 'menu' || state === 'paused' || state === 'over') return;
+  if (me() === 1) return guestUpdate(dt);
   if (swingTime > 0 && state !== 'live') swingTime -= dt;
-  if (state === 'ready') { timer -= dt; if (timer <= 0) cpuPitch(); }
+  if (state === 'ready') { timer -= dt; if (timer <= 0 && !game.online) cpuPitch(); }
+  else if (state === 'await') { timer -= dt; if (timer <= 0) { if (inZone(pitch)) strike(); else ball(); } }
   else if (state === 'pitch') {
     pitch.t += dt / pitch.time;
     const limit = game.top ? 1 : 1 + swingRules().timing / pitch.time;
     if (pitch.t >= limit) pitchArrived();
   } else if (state === 'meter') meter += dt / 230;
-  else if (state === 'live') updatePlay(dt / 1000);
+  else if (state === 'live') {
+    updatePlay(dt / 1000);
+    if (game.online && state === 'live') { game.sync = (game.sync || 0) + dt; if (game.sync > 120) { game.sync = 0; tell('live', { play }); } }
+  }
   else if (state === 'message') { timer -= dt; if (timer <= 0) afterMessage(); }
 }

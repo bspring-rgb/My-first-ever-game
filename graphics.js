@@ -5,6 +5,8 @@ const BASE_SPOTS = [[0, 0], [64, 64], [0, 127], [-64, 64], [0, 0]];
 const BAT_CAM = { h: 12, d: 24, f: 800, hor: 230 };
 const FIELD_CAM = { h: 200, d: 170, f: 560, hor: 40 };
 let cam = BAT_CAM;
+let SKY = ['#060a1f', '#2b3a73'];
+let gearFor = () => null;
 
 function circle(x, y, r, color) {
   ctx.fillStyle = color;
@@ -40,7 +42,7 @@ const ring = (cx, cz, r) => Array.from({ length: 24 }, (_, i) =>
 
 function drawField() {
   const sky = ctx.createLinearGradient(0, 0, 0, 300);
-  sky.addColorStop(0, '#060a1f'); sky.addColorStop(1, '#2b3a73');
+  sky.addColorStop(0, SKY[0]); sky.addColorStop(1, SKY[1]);
   box(0, 0, 480, 720, sky);
   const wall = [], top = [], stands = [];
   for (let a = -75; a <= 75; a += 5) {
@@ -93,6 +95,8 @@ const SKIN = ['#f1c9a0', '#d9a066', '#a86f45', '#6f4527'];
 // draws a person. x,y = between the feet, s = pixels per foot
 function person(x, y, s, shirt, pose = 'ready', k = 0, look = 0) {
   const P = (px, py) => [x + px * s, y - py * s];
+  const gear = gearFor(shirt) || { bat: '#d9a867', glove: '#7a4a22', helmet: '', pants: '#e9e9ee' };
+  const cap = gear.helmet || shirt;
   const skin = SKIN[look % 4];
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(x, y, 1.5 * s, 0.35 * s, 0, 0, Math.PI * 2); ctx.fill();
@@ -121,8 +125,8 @@ function person(x, y, s, shirt, pose = 'ready', k = 0, look = 0) {
   le = [le[0], le[1] + drop * 0.5]; re = [re[0], re[1] + drop * 0.5];
 
   [[-0.38, lk, lf], [0.38, rk, rf]].forEach(([side, knee, foot]) => {
-    line([P(side, hip), P(...knee)], 0.62 * s, '#e9e9ee');
-    line([P(...knee), P(...foot)], 0.46 * s, '#e9e9ee');
+    line([P(side, hip), P(...knee)], 0.62 * s, gear.pants);
+    line([P(...knee), P(...foot)], 0.46 * s, gear.pants);
     line([P((knee[0] + foot[0]) / 2, (knee[1] + foot[1]) / 2), P(...foot)], 0.42 * s, shirt);
     line([P(foot[0] - 0.15, foot[1]), P(foot[0] + 0.3, foot[1])], 0.36 * s, '#1b1b22');
   });
@@ -136,14 +140,14 @@ function person(x, y, s, shirt, pose = 'ready', k = 0, look = 0) {
   });
   line([P(0, sh), P(0, sh + 0.4)], 0.4 * s, skin);
   circle(...P(0, sh + 0.75), 0.48 * s, skin);
-  ctx.fillStyle = shirt;
+  ctx.fillStyle = cap;
   ctx.beginPath(); ctx.arc(x, y - (sh + 0.85) * s, 0.53 * s, Math.PI, 0); ctx.fill();
-  line([P(-0.2, sh + 0.9), P(0.75, sh + 0.9)], 0.16 * s, shirt);
-  if (pose !== 'bat' && pose !== 'run') circle(...P(...lh), 0.36 * s, '#7a4a22');
+  line([P(-0.2, sh + 0.9), P(0.75, sh + 0.9)], 0.16 * s, cap);
+  if (pose !== 'bat' && pose !== 'run') circle(...P(...lh), 0.36 * s, gear.glove);
   if (pose === 'bat') {
     if (s > 15) text(String(2 + look), x, y - 3.5 * s, s * 0.9);
     const end = k ? P(4, 2.9) : P(-1.9, 7);
-    line([P(...rh), end], 0.2 * s, '#d9a867');
+    line([P(...rh), end], 0.2 * s, gear.bat);
   }
 }
 
