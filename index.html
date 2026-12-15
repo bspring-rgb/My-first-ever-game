@@ -94,6 +94,20 @@
     .menu button { font-size: 14px; }
   }
 
+
+  /* Cartoon broadcast presentation refresh */
+  html, body { background: radial-gradient(ellipse at 50% 18%, #263f70 0%, #101b39 52%, #030713 100%); }
+  #wrap { border-radius: 22px; overflow: hidden; box-shadow: 0 28px 70px rgba(0,0,0,.58), 0 0 0 1px rgba(255,220,155,.2); }
+  button { text-transform: uppercase; text-shadow: 0 1px 1px rgba(255,255,255,.18); }
+  .menu { border: 1px solid rgba(255,220,145,.48); background: linear-gradient(150deg, rgba(12,29,61,.96), rgba(4,10,26,.97)); }
+  .menu button { border-radius: 14px; }
+  .menu button:first-child { letter-spacing: 1.7px; }
+  .panel { backdrop-filter: blur(12px); }
+  .panel h2 { text-shadow: 0 2px 12px rgba(255,190,70,.22); }
+  input, select { color: #14213b; background: linear-gradient(#fff,#e9eef8); border: 1px solid rgba(255,255,255,.65); }
+  .panel button.card { border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: linear-gradient(145deg,#2d4777,#172849); }
+  @media (max-height: 760px) { .panel { top: 14px; max-height: calc(100% - 28px); } }
+
 </style>
 </head>
 <body>
@@ -104,6 +118,7 @@
 <script src="config.js"></script>
 <script src="players.js"></script>
 <script src="graphics.js"></script>
+<script src="art.js"></script>
 <script src="sound.js"></script>
 <script src="team.js"></script>
 <script src="game.js"></script>
