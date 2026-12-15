@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Moonlight Sluggers</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #060a1f; font-family: system-ui, sans-serif; }
+  #wrap { position: absolute; width: 480px; height: 720px; left: 50%; top: 50%; transform-origin: center; }
+  canvas { display: block; touch-action: none; }
+  #ui { position: absolute; inset: 0; pointer-events: none; color: #fff; }
+  button { pointer-events: auto; border: 0; border-radius: 12px; font: 800 18px system-ui, sans-serif; color: #151c3d;
+    background: linear-gradient(#ffd166, #f29b2b); box-shadow: 0 4px 0 #9a5d12; padding: 12px; cursor: pointer; touch-action: manipulation; }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #9a5d12; }
+  button.blue { background: linear-gradient(#bfe3ff, #6fb3f2); box-shadow: 0 4px 0 #2a5d96; }
+  button.on { outline: 4px solid #fff; }
+  .row { position: absolute; left: 10px; right: 10px; bottom: 14px; display: flex; gap: 8px; }
+  .row button { flex: 1; }
+  .panel { pointer-events: auto; position: absolute; left: 24px; right: 24px; top: 40px; max-height: 620px; overflow: auto;
+    background: rgba(11, 16, 38, 0.94); border: 2px solid #4b557f; border-radius: 18px; padding: 18px; animation: pop .25s ease-out; }
+  .panel button { width: 100%; margin-top: 10px; }
+  .menu { position: absolute; left: 30px; right: 30px; top: 300px; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .menu button:first-child { grid-column: 1 / -1; font-size: 24px; }
+  .menu button { font-size: 17px; animation: pop .3s ease-out; }
+  .profile { position: absolute; left: 16px; right: 16px; top: 14px; background: rgba(11, 16, 38, 0.85); border-radius: 14px; padding: 10px 14px; font-weight: 700; }
+  .bar { height: 8px; background: #2b3458; border-radius: 4px; margin: 6px 0; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #4fd18b; }
+  .panel button.card { display: block; text-align: left; font-size: 15px; font-weight: 600; color: #fff; background: #222b55; box-shadow: none; }
+  .stat { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 34px; }
+  .stat span { width: 80px; } .stat .bar { flex: 1; } .panel .stat button { width: 34px; margin: 0; padding: 4px; }
+  .code { font: 900 52px monospace; letter-spacing: 6px; text-align: center; color: #ffd166; user-select: text; }
+  .toast { position: absolute; left: 40px; right: 40px; top: 120px; background: #fff; color: #151c3d; font-weight: 800; text-align: center; padding: 12px; border-radius: 12px; animation: pop .2s; }
+  .shake { font-size: 120px; text-align: center; animation: shake .2s infinite; }
+  .reveal { text-align: center; animation: pop .6s cubic-bezier(.2,1.8,.4,1); }
+  .gain { margin: 4px 0; font-weight: 700; color: #4fd18b; animation: pop .4s both; }
+  @keyframes shake { 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+  h2 { margin: 0 0 8px; text-align: center; color: #ffd166; }
+  label { display: block; margin-top: 10px; font-weight: 700; }
+  input, select { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px; margin-top: 4px; border-radius: 8px; border: 0; }
+  table { width: 100%; border-collapse: collapse; text-align: center; font-size: 13px; }
+  td, th { padding: 4px 1px; border-bottom: 1px solid #343e6b; }
+  .quit { position: absolute; right: 8px; top: 62px; padding: 6px 10px; font-size: 14px; }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="480" height="720"></canvas>
+  <div id="ui"></div>
+</div>
+<script src="config.js"></script>
+<script src="players.js"></script>
+<script src="graphics.js"></script>
+<script src="sound.js"></script>
+<script src="team.js"></script>
+<script src="game.js"></script>
+<script src="online.js"></script>
+<script src="menu.js"></script>
+</body>
+</html>
