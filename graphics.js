@@ -151,3 +151,113 @@ function person(x, y, s, shirt, pose = 'ready', k = 0, look = 0) {
   }
 }
 
+
+
+// ---------- Moonlight Sluggers visual refresh ----------
+// Add a richer broadcast-style stadium finish while preserving the
+// original projection, player poses, and gameplay drawing API.
+const _moonlightDrawField = drawField;
+drawField = function () {
+  _moonlightDrawField();
+
+  // Soft stadium atmosphere and a dark broadcast fascia.
+  const glow = ctx.createLinearGradient(0, 105, 0, 225);
+  glow.addColorStop(0, 'rgba(7,13,35,0)');
+  glow.addColorStop(0.55, 'rgba(7,13,35,.20)');
+  glow.addColorStop(1, 'rgba(7,13,35,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 95, 480, 145);
+
+  // Outfield wall panels with alternating team-color accents.
+  for (let i = 0; i < 8; i++) {
+    const x = 22 + i * 62;
+    ctx.fillStyle = i % 2 ? 'rgba(10,30,49,.55)' : 'rgba(18,43,61,.58)';
+    ctx.fillRect(x, 174 + (i % 2) * 3, 48, 15);
+    ctx.fillStyle = i % 3 === 0 ? '#ffd166' : '#8fd3ff';
+    ctx.fillRect(x + 5, 174 + (i % 2) * 3, 3, 15);
+    ctx.fillStyle = 'rgba(255,255,255,.72)';
+    ctx.font = '800 6px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(['MOONLIGHT','SLUGGERS','ALL STAR','PLAY BALL'][i % 4], x + 27, 184 + (i % 2) * 3);
+  }
+
+  // Small roof lights and warm bloom make the park feel illuminated.
+  ctx.save();
+  for (let i = 0; i < 9; i++) {
+    const x = 36 + i * 51;
+    const y = 92 + Math.sin(i * .8) * 5;
+    const halo = ctx.createRadialGradient(x, y, 1, x, y, 17);
+    halo.addColorStop(0, 'rgba(255,245,190,.32)');
+    halo.addColorStop(1, 'rgba(255,245,190,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff6d1';
+    ctx.beginPath(); ctx.roundRect(x - 4, y - 2, 8, 4, 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // Vignette gives the field a more finished, game-like frame.
+  const shade = ctx.createRadialGradient(240, 360, 170, 240, 360, 520);
+  shade.addColorStop(0, 'rgba(0,0,0,0)');
+  shade.addColorStop(1, 'rgba(0,5,20,.22)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 480, 720);
+};
+
+const _moonlightPerson = person;
+person = function (x, y, s, shirt, pose = 'ready', k = 0, look = 0) {
+  _moonlightPerson(x, y, s, shirt, pose, k, look);
+  if (s < 8) return;
+
+  ctx.save();
+  // Crisp jersey piping and a subtle shoulder highlight.
+  const top = y - 4.7 * s;
+  const left = x - .76 * s;
+  const width = 1.52 * s;
+  ctx.strokeStyle = 'rgba(255,255,255,.48)';
+  ctx.lineWidth = Math.max(1, .075 * s);
+  ctx.beginPath();
+  ctx.moveTo(left + .12 * s, top + .18 * s);
+  ctx.lineTo(x - .58 * s, top + .55 * s);
+  ctx.moveTo(x + .58 * s, top + .55 * s);
+  ctx.lineTo(left + width - .12 * s, top + .18 * s);
+  ctx.stroke();
+
+  // Number panel and uniform center seam.
+  if (s >= 13) {
+    ctx.fillStyle = 'rgba(255,255,255,.88)';
+    ctx.font = '900 ' + Math.max(7, s * .58) + 'px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(2 + (look % 8)), x, y - 3.15 * s);
+    ctx.strokeStyle = 'rgba(15,25,45,.28)';
+    ctx.lineWidth = Math.max(1, s * .035);
+    ctx.beginPath();
+    ctx.moveTo(x, top + .25 * s);
+    ctx.lineTo(x, y - 2.95 * s);
+    ctx.stroke();
+  }
+
+  // Gloss on the helmet/cap and a tiny brim highlight.
+  const headY = y - 5.45 * s;
+  ctx.fillStyle = 'rgba(255,255,255,.28)';
+  ctx.beginPath();
+  ctx.ellipse(x - .16 * s, headY - .04 * s, .20 * s, .10 * s, -.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.58)';
+  ctx.lineWidth = Math.max(1, .06 * s);
+  ctx.beginPath();
+  ctx.moveTo(x - .18 * s, headY + .04 * s);
+  ctx.lineTo(x + .38 * s, headY + .04 * s);
+  ctx.stroke();
+
+  // Bright sock bands and shoe shine make the silhouette read better.
+  ctx.strokeStyle = 'rgba(255,255,255,.72)';
+  ctx.lineWidth = Math.max(1, .08 * s);
+  ctx.beginPath();
+  ctx.moveTo(x - .62 * s, y - .72 * s);
+  ctx.lineTo(x - .25 * s, y - .72 * s);
+  ctx.moveTo(x + .25 * s, y - .72 * s);
+  ctx.lineTo(x + .62 * s, y - .72 * s);
+  ctx.stroke();
+  ctx.restore();
+};
