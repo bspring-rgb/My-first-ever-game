@@ -5,26 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Moonlight Sluggers</title>
 <style>
+  :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #060a1f; font-family: system-ui, sans-serif; }
   #wrap { position: absolute; width: 480px; height: 720px; left: 50%; top: 50%; transform-origin: center; }
   canvas { display: block; touch-action: none; }
   #ui { position: absolute; inset: 0; pointer-events: none; color: #fff; }
-  button { pointer-events: auto; border: 0; border-radius: 12px; font: 800 18px system-ui, sans-serif; color: #151c3d;
-    background: linear-gradient(#ffd166, #f29b2b); box-shadow: 0 4px 0 #9a5d12; padding: 12px; cursor: pointer; touch-action: manipulation; }
-  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #9a5d12; }
-  button.blue { background: linear-gradient(#bfe3ff, #6fb3f2); box-shadow: 0 4px 0 #2a5d96; }
-  button.on { outline: 4px solid #fff; }
+  button { pointer-events: auto; border: 1px solid rgba(255,255,255,.24); border-radius: 13px; font: 850 18px system-ui, sans-serif; letter-spacing: .35px; color: #17213e;
+    background: linear-gradient(180deg, #ffe39a 0%, #ffc247 52%, #ed982b 100%); box-shadow: 0 4px 0 #995b19, 0 7px 16px rgba(0,0,0,.25); padding: 12px; cursor: pointer; touch-action: manipulation; transition: filter .15s, transform .15s, box-shadow .15s; }
+  button:hover { filter: brightness(1.08); }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #995b19, 0 3px 8px rgba(0,0,0,.2); }
+  button.blue { color: #f5f8ff; border-color: rgba(180,211,255,.32); background: linear-gradient(180deg, #536b9e 0%, #344875 55%, #26385f 100%); box-shadow: 0 4px 0 #172748, 0 7px 16px rgba(0,0,0,.24); }
+  button.on { outline: 3px solid #fff; outline-offset: 2px; }
   .row { position: absolute; left: 10px; right: 10px; bottom: 14px; display: flex; gap: 8px; }
   .row button { flex: 1; }
   .panel { pointer-events: auto; position: absolute; left: 24px; right: 24px; top: 40px; max-height: 620px; overflow: auto;
-    background: rgba(11, 16, 38, 0.94); border: 2px solid #4b557f; border-radius: 18px; padding: 18px; animation: pop .25s ease-out; }
+    background: linear-gradient(155deg, rgba(23,34,72,.97), rgba(8,13,34,.97)); border: 1px solid rgba(167,193,255,.42); box-shadow: 0 18px 45px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.08); border-radius: 20px; padding: 18px; animation: pop .25s ease-out; }
   .panel button { width: 100%; margin-top: 10px; }
-  .menu { position: absolute; left: 30px; right: 30px; top: 300px; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-  .menu button:first-child { grid-column: 1 / -1; font-size: 24px; }
-  .menu button { font-size: 17px; animation: pop .3s ease-out; }
-  .profile { position: absolute; left: 16px; right: 16px; top: 14px; background: rgba(11, 16, 38, 0.85); border-radius: 14px; padding: 10px 14px; font-weight: 700; }
+  .menu { position: absolute; left: 18px; right: 18px; top: 286px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 13px; border-radius: 20px;
+    background: linear-gradient(145deg, rgba(12,20,49,.88), rgba(15,25,58,.78)); border: 1px solid rgba(185,205,255,.28); box-shadow: 0 16px 36px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.08); }
+  .menu button:first-child { grid-column: 1 / -1; min-height: 52px; font-size: 23px; letter-spacing: 1.1px; }
+  .menu button { min-height: 43px; padding: 8px 5px; font-size: 15px; animation: pop .3s ease-out; }
+  .profile { position: absolute; left: 16px; right: 16px; top: 14px; background: linear-gradient(110deg, rgba(10,17,42,.94), rgba(30,43,83,.88)); border: 1px solid rgba(185,205,255,.25); box-shadow: 0 8px 22px rgba(0,0,0,.25); border-radius: 15px; padding: 10px 14px; font-weight: 750; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
   .bar { height: 8px; background: #2b3458; border-radius: 4px; margin: 6px 0; overflow: hidden; }
-  .bar i { display: block; height: 100%; background: #4fd18b; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #42d392, #b5f58b); box-shadow: 0 0 10px rgba(79,209,139,.45); }
   .panel button.card { display: block; text-align: left; font-size: 15px; font-weight: 600; color: #fff; background: #222b55; box-shadow: none; }
   .stat { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 34px; }
   .stat span { width: 80px; } .stat .bar { flex: 1; } .panel .stat button { width: 34px; margin: 0; padding: 4px; }
