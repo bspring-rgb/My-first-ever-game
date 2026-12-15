@@ -10,6 +10,14 @@ Batting, pitching, fielding, base running, 3 or 9 innings, career leagues, 30 co
 levels and training, lineup editor, shop with posted pack odds, daily missions, rankings,
 customization and room-code multiplayer. Progress is saved in your browser only.
 
+## Cameras and controls
+- **Batting:** camera sits behind the catcher. Tap CONTACT, POWER or SWING (or press Space) as the ball arrives.
+- **Pitching:** camera behind the pitcher. Pick a pitch, tap the zone to aim, then release.
+- **After contact:** the camera follows the ball, then widens to the field. Home runs get a dramatic follow camera.
+- **Fielding:** when a fielder holds the ball, press **1 FIRST, 2 SECOND, 3 THIRD, 4 HOME** (buttons or keys) to throw.
+- **Base running:** when you are batting, press **1-4** to send runners to that base. They cannot teleport or pass each other.
+- Number keys are ignored while typing in a text box or when a menu is open.
+
 ## Online play setup (Supabase)
 Without this, multiplayer runs in DEMO MODE between two tabs of one browser.
 

@@ -98,7 +98,7 @@ function checkSeason() {
 
 // ---------- screens ----------
 function panel(title, html = '') {
-  state = 'menu'; game = null; play = null; cam = BAT_CAM; ui.innerHTML = '';
+  state = 'menu'; game = null; play = null; ui.innerHTML = '';
   return add('div', 'panel', `<h2>${title}</h2>${html}`);
 }
 const back = (p, to = mainMenu) => p.appendChild(button('BACK', to, 'blue'));
