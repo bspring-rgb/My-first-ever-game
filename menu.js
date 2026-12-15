@@ -293,8 +293,24 @@ function draw() {
   drawField();
   if (!game) {
     const t = performance.now() / 1000;
-    text('MOONLIGHT', 240, 140, 46, '#fdf3c4');
-    text('SLUGGERS', 240, 185, 46, '#ffd166');
+    // Branded stadium marquee behind the title.
+    const banner = ctx.createLinearGradient(48, 90, 432, 210);
+    banner.addColorStop(0, 'rgba(8,17,43,.88)');
+    banner.addColorStop(.5, 'rgba(25,45,83,.88)');
+    banner.addColorStop(1, 'rgba(8,17,43,.88)');
+    ctx.fillStyle = banner;
+    ctx.beginPath(); ctx.roundRect(42, 88, 396, 126, 22); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,209,102,.62)';
+    ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.08)';
+    ctx.fillRect(64, 96, 352, 2);
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,190,70,.55)';
+    ctx.shadowBlur = 18;
+    text('MOONLIGHT', 240, 143, 46, '#fdf3c4');
+    text('SLUGGERS', 240, 188, 46, '#ffd166');
+    ctx.restore();
+    text('BASEBALL CLUB  •  PLAY UNDER THE LIGHTS', 240, 204, 9, '#b9d5ff');
     person(60, 285 + Math.sin(t * 3) * 3, 14, save.color, 'bat', Math.sin(t * 1.5) > 0.85 ? 1 : 0, 1);
     person(420, 285, 14, '#2f62b8', 'windup', (Math.sin(t * 2) + 1) / 2, 2);
     person(240, 275, 12, save.color, 'run', t * 8, 3);
