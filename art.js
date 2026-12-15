@@ -2,7 +2,7 @@
    Additive renderer: keeps the original game rules and drawing API intact. */
 (() => {
   const g = window;
-  if (typeof drawField !== "function" || typeof person !== "function" || !g.ctx) return;
+  if (typeof drawField !== "function" || typeof person !== "function") return;
   const originalField = drawField;
   const originalPerson = person;
   const c = ctx;
