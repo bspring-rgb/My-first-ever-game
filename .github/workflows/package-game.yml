@@ -1,0 +1,25 @@
+name: Package Moonlight Sluggers
+on:
+  push:
+    branches: [visual-refresh]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package game files
+        run: |
+          mkdir -p package
+          cp index.html graphics.js art.js menu.js game.js players.js sound.js config.js team.js online.js package/
+          cp README.md package/ 2>/dev/null || true
+          cd package
+          zip -r ../Moonlight_Sluggers_Complete_Game.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moonlight-Sluggers-Complete-Game
+          path: Moonlight_Sluggers_Complete_Game.zip
+          retention-days: 7
