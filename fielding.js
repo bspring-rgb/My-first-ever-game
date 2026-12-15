@@ -50,6 +50,32 @@
     }
   }
 
+  const previousCamTarget = camTarget;
+  camTarget = function() {
+    if (play && play.userField && play.fielder) {
+      return { h: 42, d: 82, f: 700, hor: 135, x: play.fielder.x * 0.35, dir: 1 };
+    }
+    return previousCamTarget();
+  };
+
+  const previousDraw = draw;
+  draw = function() {
+    previousDraw();
+    if (!play || !play.userField || play.phase !== "flight" || !play.fielder) return;
+    const landing = project(play.x, play.z, 0);
+    const now = performance.now()/1000;
+    const pulse = 1 + Math.sin(now*7)*0.12;
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,235,120,.95)";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(landing.x, landing.y, 19*pulse, 8*pulse, 0, 0, Math.PI*2); ctx.stroke();
+    ctx.fillStyle = "rgba(255,220,90,.12)";
+    ctx.beginPath(); ctx.ellipse(landing.x, landing.y, 19*pulse, 8*pulse, 0, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+    rr(70, 154, 340, 34, 10, "rgba(7,14,34,.82)");
+    text("MOVE UNDER THE LANDING CIRCLE  •  SPACE / CATCH", 240, 176, 12, "#ffe08a");
+  };
+
   drawPeople = function() {
     if (!play || !play.userField || !play.fielder) return originalDrawPeople();
     // Hide the automatic fielder sprite; draw the same player at the user's position.
