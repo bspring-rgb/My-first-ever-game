@@ -53,6 +53,7 @@ function mainMenu() {
     ['COLLECTION', collection], ['UPGRADES', upgrades], ['SHOP', shop], ['MISSIONS' + daily, missionScreen],
     ['RANKINGS', () => rankings()], ['CUSTOMIZE', customize], ['SETTINGS', settings], ['HOW TO PLAY', howTo]]
     .forEach(([label, fn, cls], i) => m.appendChild(button(label, fn, cls ?? 'blue')));
+  if (typeof addMoonlightAIButton === 'function') addMoonlightAIButton();
   if (note) toast(note);
 }
 
